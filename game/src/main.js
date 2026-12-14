@@ -161,7 +161,8 @@ document.getElementById('audio-toggle').addEventListener('click', () => setAudio
 
 function frame(time) {
   renderBattle(canvas, state, time);
-  requestAnimationFrame(frame);
+  // Leave a task-queue gap even when software WebGL makes a frame expensive.
+  setTimeout(() => requestAnimationFrame(frame), 40);
 }
 
 window.__EMBERWARD__ = {

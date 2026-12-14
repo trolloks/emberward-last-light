@@ -1,11 +1,15 @@
 import * as THREE from '../vendor/three-bundle.min.js';
-import { COLS, ROWS, TERRAIN } from './data.js';
+import { COLS, ROWS } from './data.js';
 import { legalTargets, reachableTiles } from './rules.js';
 import { currentUnit, tileAt, unitAt } from './state.js';
 
 const MODELS = {
   kael: 'low-poly-knight', sable: 'low-poly-archer', oren: 'low-poly-wizard',
   ravager: 'low-poly-orc', spitter: 'low-poly-skeleton', husk: 'low-poly-golem', regent: 'low-poly-dragon',
+};
+const TERRAIN_MODELS = {
+  c: ['kenney-detail-crystal-large', .95], h: ['stone-pedestal-column', 1.0],
+  r: ['kenney-castle-rocks-large', 1.05], '~': ['low-poly-volcano', .78], l: ['stone-altar', .78],
 };
 const TILE_COLORS = { '.': 0x23384b, c: 0x254557, h: 0x35475f, r: 0x182535, '~': 0x48284b, l: 0x19494b };
 let world = null;
@@ -28,43 +32,6 @@ function mesh(geometry, surface, parent, x = 0, y = 0, z = 0) {
   return item;
 }
 
-function createTerrain(scene, tiles) {
-  const crystal = material(0x5fbed0, { emissive: 0x173c48, emissiveIntensity: .35 });
-  const dark = material(0x182130);
-  const high = material(0x8094af, { emissive: 0x24364d, emissiveIntensity: .25 });
-  const fire = material(0xff55c8, { emissive: 0xb62b95, emissiveIntensity: 1.2 });
-  const lumen = material(0x79ffda, { emissive: 0x42d5b0, emissiveIntensity: 1.3 });
-  for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
-    const tile = tileAt(x, y);
-    const point = tilePoint(x, y);
-    const group = new THREE.Group();
-    group.position.set(point.x, 0, point.z);
-    scene.add(group);
-    if (tile === 'c') {
-      for (let i = 0; i < 3; i++) {
-        const item = mesh(new THREE.OctahedronGeometry(.16 + i * .035), crystal, group, -.24 + i * .2, point.y + .19, .18 - i * .1);
-        item.scale.y = 1.8;
-      }
-    } else if (tile === 'h') {
-      const spike = mesh(new THREE.ConeGeometry(.22, .85, 5), high, group, 0, point.y + .4, 0);
-      spike.rotation.y = x;
-    } else if (tile === 'r') {
-      const rock = mesh(new THREE.DodecahedronGeometry(.46, 0), dark, group, 0, point.y + .33, 0);
-      rock.scale.set(1, 1.25, .85);
-      rock.rotation.set(.2, x * .7, .12);
-    } else if (tile === '~') {
-      for (let i = 0; i < 3; i++) {
-        const flame = mesh(new THREE.ConeGeometry(.12, .55 + i * .12, 5), fire, group, -.22 + i * .22, point.y + .25, .05 * i);
-        flame.userData.flame = i;
-      }
-    } else if (tile === 'l') {
-      const ring = mesh(new THREE.TorusGeometry(.32, .035, 8, 32), lumen, group, 0, point.y + .1, 0);
-      ring.rotation.x = Math.PI / 2;
-      mesh(new THREE.OctahedronGeometry(.18), lumen, group, 0, point.y + .38, 0).userData.lumen = true;
-    }
-  }
-}
-
 function createWorld(canvas, state) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
@@ -83,7 +50,7 @@ function createWorld(canvas, state) {
   const sun = new THREE.DirectionalLight(0xffedda, 3.4);
   sun.position.set(-5, 13, 7);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.mapSize.set(1024, 1024);
   sun.shadow.camera.left = -9; sun.shadow.camera.right = 9; sun.shadow.camera.top = 9; sun.shadow.camera.bottom = -9;
   scene.add(sun);
   const rim = new THREE.DirectionalLight(0x8d6cff, 2.1);
@@ -96,13 +63,12 @@ function createWorld(canvas, state) {
     const height = tileHeight(x, y);
     const surface = material(TILE_COLORS[tileAt(x, y)], { emissive: 0x000000, emissiveIntensity: 0 });
     const tile = mesh(new THREE.BoxGeometry(.96, height, .96), surface, scene, x - 4.5, height / 2, y - 3.5);
-    tile.userData = { x, y, terrain: tileAt(x, y), baseColor: TILE_COLORS[tileAt(x, y)] };
+    tile.userData = { x, y, terrain: tileAt(x, y), baseColor: TILE_COLORS[tileAt(x, y)], surfaces: [] };
     tiles.push(tile);
     const edges = new THREE.LineSegments(new THREE.EdgesGeometry(tile.geometry), new THREE.LineBasicMaterial({ color: 0x58718a, transparent: true, opacity: .42 }));
     edges.position.copy(tile.position);
     scene.add(edges);
   }
-  createTerrain(scene, tiles);
   const gridLabels = createGridLabels();
   scene.add(gridLabels);
   return { renderer, scene, camera, tiles, unitNodes: new Map(), assets: new Map(), mixers: [], effectNodes: new Map(), lastTime: 0, state };
@@ -182,6 +148,44 @@ function createUnitNode(unit, scene) {
   return { group, ring, active, label, labelKey: '', model: null, mixer: null };
 }
 
+function normalizedStaticModel(asset, width, height) {
+  const model = asset.scene.clone(true);
+  const box = new THREE.Box3().setFromObject(model);
+  const size = box.getSize(new THREE.Vector3());
+  const center = box.getCenter(new THREE.Vector3());
+  const scale = height === undefined ? Math.min(width / size.x, width / size.z) : Math.min(width / size.x, width / size.z, height / size.y);
+  model.scale.setScalar(scale);
+  model.position.set(-center.x * scale, -box.min.y * scale, -center.z * scale);
+  return model;
+}
+
+function attachEnvironment() {
+  for (const tile of world.tiles) {
+    const { x, y, terrain } = tile.userData;
+    const floor = normalizedStaticModel(world.assets.get('floor'), .94);
+    floor.position.copy(tilePoint(x, y, .012));
+    floor.traverse((child) => {
+      if (child.isMesh) {
+        child.receiveShadow = true;
+        child.material = child.material.clone();
+        child.material.color.setHex(0x53657c);
+        tile.userData.surfaces.push(child.material);
+      }
+    });
+    world.scene.add(floor);
+    if (terrain === '.') continue;
+    const [name, height] = TERRAIN_MODELS[terrain];
+    const obstacle = normalizedStaticModel(world.assets.get(name), terrain === 'r' ? .95 : .86, height);
+    const point = tilePoint(x, y, .015);
+    obstacle.position.set(point.x + (terrain === 'r' ? 0 : .17), point.y, point.z + (terrain === 'r' ? 0 : .16));
+    obstacle.rotation.y = (x * 1.7 + y * .8) % (Math.PI * 2);
+    obstacle.traverse((child) => {
+      if (child.isMesh) { child.castShadow = true; child.receiveShadow = true; }
+    });
+    world.scene.add(obstacle);
+  }
+}
+
 function attachModels(state) {
   for (const unit of state.units) {
     const node = world.unitNodes.get(unit.id);
@@ -227,6 +231,12 @@ async function loadModels(state) {
       const asset = await loader.loadAsync(new URL(`../models/${name}.glb`, import.meta.url).href);
       world.assets.set(type, { scene: asset.scene, animations: asset.animations });
     }));
+    const terrainNames = [...Object.values(TERRAIN_MODELS).map(([name]) => name), 'kenney-mini-dungeon-floor-detail'];
+    await Promise.all(terrainNames.map(async (name) => {
+      const asset = await loader.loadAsync(new URL(`../models/${name}.glb`, import.meta.url).href);
+      world.assets.set(name === 'kenney-mini-dungeon-floor-detail' ? 'floor' : name, { scene: asset.scene, animations: asset.animations });
+    }));
+    attachEnvironment();
     attachModels(state);
   } catch (error) {
     window.__EMBERWARD_ERROR__ = String(error);
@@ -280,6 +290,10 @@ function updateTiles(state, time) {
       tile.material.emissive.setHex(0xb9edff);
       tile.material.emissiveIntensity = .55;
     }
+    for (const surface of tile.userData.surfaces) {
+      surface.emissive.copy(tile.material.emissive);
+      surface.emissiveIntensity = tile.material.emissiveIntensity;
+    }
   }
   updatePath(state, reachable);
 }
@@ -331,8 +345,10 @@ function resize() {
   const width = canvas.clientWidth;
   const height = canvas.clientHeight;
   if (!width || !height) return;
-  world.renderer.setSize(width, height, false);
   const aspect = width / height;
+  if (world.viewport?.width === width && world.viewport?.height === height && world.viewport?.aspect === aspect) return;
+  world.viewport = { width, height, aspect };
+  world.renderer.setSize(width, height, false);
   world.camera.left = -5.35 * aspect;
   world.camera.right = 5.35 * aspect;
   world.camera.top = 5.35;
@@ -346,14 +362,12 @@ export function renderBattle(canvas, state, time = 0) {
     loadModels(state);
   }
   world.state = state;
+  if (world.lastTime && time - world.lastTime < 33) return;
+  world.lastTime = time;
   resize();
   updateTiles(state, time);
   updateUnits(state, time);
   updateEffects(state);
-  world.scene.traverse((item) => {
-    if (item.userData.flame !== undefined) item.scale.y = 1 + Math.sin(time / 180 + item.userData.flame) * .15;
-    if (item.userData.lumen) item.rotation.y = time / 900;
-  });
   world.renderer.render(world.scene, world.camera);
   for (const [object, node] of world.effectNodes) {
     if (object.life <= .03) { world.scene.remove(node); world.effectNodes.delete(object); }

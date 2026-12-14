@@ -5,6 +5,33 @@ import { currentUnit, getUnit, living, unitAt } from './state.js';
 const $ = (id) => document.getElementById(id);
 const esc = (value) => String(value).replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
 
+function compactLog(text) {
+  let match = text.match(/^(\w+) hits (\w+(?: \w+)*) for (\d+)/);
+  if (match) return `${match[1]} → ${match[2]} · ${match[3]} DMG`;
+  match = text.match(/^(\w+) misses (\w+(?: \w+)*)/);
+  if (match) return `${match[1]} → ${match[2]} · MISS`;
+  match = text.match(/^(\w+) moves to ([A-J]\d+)/);
+  if (match) return `${match[1]} → ${match[2]}`;
+  match = text.match(/^(\w+(?: \w+)*) is shattered/);
+  if (match) return `${match[1]} ✕`;
+  match = text.match(/^(\w+)'s activation/);
+  if (match) return `${match[1]} · 2 AP`;
+  match = text.match(/^SABLE paints (\w+(?: \w+)*)/);
+  if (match) return `SABLE ⌖ ${match[1]}`;
+  match = text.match(/^(\w+) crosses void fire/);
+  if (match) return `${match[1]} ▲ 2 DMG`;
+  if (text.startsWith('KAEL projects')) return 'KAEL ◈ +3';
+  if (text.startsWith('SABLE acquires')) return 'SABLE ⌖ TARGET';
+  if (text.startsWith('OREN channels')) return 'OREN ϟ READY';
+  if (text.startsWith('Arc cascade')) return 'OREN ϟ CHAIN';
+  match = text.match(/^ROUND (\d+)/);
+  if (match) return `ROUND ${match[1]}`;
+  if (text.startsWith('BOSS PHASE')) return 'REGENT · PHASE II';
+  if (text.startsWith('GLOAM NOVA')) return 'REGENT ϟ NOVA';
+  if (text.startsWith('The Regent breaks')) return 'VICTORY';
+  return text.length > 34 ? `${text.slice(0, 33)}…` : text;
+}
+
 export function renderUI(state) {
   const active = currentUnit(state);
   const selected = getUnit(state, state.selectedId) ?? active;
@@ -13,16 +40,16 @@ export function renderUI(state) {
   $('round-pips').innerHTML = Array.from({ length: MISSION.roundLimit }, (_, index) => `<i class="${index + 1 < state.round ? 'past' : index + 1 === state.round ? 'current' : ''}"></i>`).join('');
   $('boss-hp').textContent = `${boss?.hp ?? 0} / ${boss?.maxHp ?? 22}`;
   $('boss-meter').style.width = `${100 * (boss?.hp ?? 0) / (boss?.maxHp ?? 22)}%`;
-  $('phase-label').textContent = state.phase === 'playing' ? active?.team === 'hero' ? `${active.name} // YOUR ACTIVATION` : `${active?.name ?? 'ENEMY'} // HOSTILE ACTIVATION` : state.phase.toUpperCase();
+  $('phase-label').textContent = state.phase === 'playing' ? active?.team === 'hero' ? `${active.name} · YOUR TURN` : `${active?.name ?? 'ENEMY'} · ENEMY` : state.phase.toUpperCase();
 
   $('turn-order').innerHTML = state.queue.map((id) => getUnit(state, id)).filter((unit) => unit?.alive).map((unit) => `
     <div class="turn-item ${unit.team} ${unit.id === state.currentId ? 'active' : ''} ${unit.acted ? 'done' : ''}">
       <span class="turn-token" style="color:${unit.color}">${unit.glyph}</span>
-      <span class="turn-name">${esc(unit.name)}<span class="turn-role">${esc(unit.role)} · INIT ${unit.initiative}</span></span>
-      <span class="turn-hp">${unit.hp} HP${unit.acted ? ' · DONE' : ''}</span>
+      <span class="turn-name">${esc(unit.name)}</span>
+      <span class="turn-hp">${unit.hp} HP${unit.acted ? ' ✓' : ''}</span>
     </div>`).join('');
 
-  $('combat-log').innerHTML = state.log.slice(0, 8).map((entry) => `<div class="log-entry ${entry.kind}">${esc(entry.text)}</div>`).join('');
+  $('combat-log').innerHTML = state.log.slice(0, 5).map((entry) => `<div class="log-entry ${entry.kind}">${esc(compactLog(entry.text))}</div>`).join('');
   if (selected) renderUnitCard(state, selected, active);
   renderActions(state, active);
   renderPreview(state, active);
@@ -110,7 +137,7 @@ function renderModal(state) {
   $('modal-stats').classList.toggle('hidden', !ended);
   if (ended) {
     const accuracy = state.shots ? Math.round(100 * state.hits / state.shots) : 0;
-    $('modal-stats').innerHTML = [[state.round, 'ROUNDS'], [state.kills, 'HOSTILES SHATTERED'], [state.damage, 'DAMAGE DEALT'], [`${accuracy}%`, 'SHOT ACCURACY']].map(([value, label]) => `<div><strong>${value}</strong><span>${label}</span></div>`).join('');
+    $('modal-stats').innerHTML = [[state.round, 'ROUNDS'], [state.kills, 'KILLS'], [state.damage, 'DAMAGE'], [`${accuracy}%`, 'ACCURACY']].map(([value, label]) => `<div><strong>${value}</strong><span>${label}</span></div>`).join('');
   }
   $('modal-primary').innerHTML = ended ? 'PLAY AGAIN <span>↻</span>' : 'DEPLOY <span>→</span>';
   $('modal-footnote').textContent = ended ? `${state.round} ROUNDS · ${state.kills} KILLS` : 'M / A · Q / E · SPACE';
@@ -123,7 +150,7 @@ export function showFieldManual() {
   $('modal-kicker').textContent = 'CONTROLS';
   $('modal-title').innerHTML = '2 AP.<br>MAKE THEM COUNT.';
   $('modal-copy').textContent = 'M move · A attack · Q/E abilities · Space end';
-  $('modal-features').innerHTML = '<span>MARK → CASCADE</span><span>RAM → FIRE</span><span>HIGH GROUND = ACCURACY</span>';
+  $('modal-features').innerHTML = '<span>MARK → CASCADE</span><span>RAM → FIRE</span><span>HIGH = +15 HIT</span>';
   $('modal-features').classList.remove('hidden');
   $('modal-stats').classList.add('hidden');
   $('modal-primary').textContent = 'BACK';
@@ -137,7 +164,7 @@ export function updateTileReadout(state, point) {
   }
   const tile = TERRAIN[point.terrain ?? tileAt(point.x, point.y)];
   const unit = unitAt(state, point.x, point.y);
-  $('tile-readout').textContent = `${String.fromCharCode(65 + point.x)}${point.y + 1} · ${tile.name.toUpperCase()} · ${tile.short.toUpperCase()}${unit ? ` · ${unit.name} ${unit.hp}/${unit.maxHp} HP` : ''}`;
+  $('tile-readout').textContent = `${String.fromCharCode(65 + point.x)}${point.y + 1} · ${tile.name.toUpperCase()}${unit ? ` · ${unit.name} ${unit.hp}/${unit.maxHp}` : ''}`;
 }
 
 export function setAudioLabel(enabled) {

@@ -36,6 +36,6 @@ The three 1280×800 JPEGs are unedited Chrome renders. `main.ts` uses Node stand
 
 ## Assets
 
-Seven CC0 GLB characters from Mint; Three.js 0.182.0 under MIT. Exact download URLs, licenses, and modifications are in [ATTRIBUTION.md](ATTRIBUTION.md). Terrain, effects, UI, names, rules, and procedural audio are original.
+Seven CC0 character models and three CC0 terrain models from Mint; three CC0 Kenney floor/obstacle models; Three.js 0.182.0 under MIT. Exact download URLs, licenses, and modifications are in [ATTRIBUTION.md](ATTRIBUTION.md). Terrain arrangement, effects, UI, names, rules, and procedural audio are original.
 
 MIT — see [LICENSE](LICENSE).
