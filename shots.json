@@ -1,0 +1,5 @@
+[
+  { "name": "1-battle.jpg", "query": "?shot=battle" },
+  { "name": "2-cascade.jpg", "query": "?shot=ability" },
+  { "name": "3-victory.jpg", "query": "?shot=end" }
+]

@@ -1,0 +1,65 @@
+{
+  "phase": "victory",
+  "round": 5,
+  "activations": 30,
+  "heroes": [
+    [
+      "kael",
+      6
+    ],
+    [
+      "sable",
+      2
+    ],
+    [
+      "oren",
+      11
+    ]
+  ],
+  "bossHp": 0,
+  "kills": 4,
+  "shots": 9,
+  "hits": 9,
+  "log": [
+    {
+      "text": "The Regent breaks. Dawn returns to the Causeway.",
+      "kind": "victory",
+      "round": 5
+    },
+    {
+      "text": "SABLE hits GLOAM REGENT for 5 · roll 13/100.",
+      "kind": "good",
+      "round": 5
+    },
+    {
+      "text": "GLOAM REGENT is shattered.",
+      "kind": "good",
+      "round": 5
+    },
+    {
+      "text": "SABLE paints GLOAM REGENT: +20% hit and +2 damage through next round.",
+      "kind": "turn",
+      "round": 5
+    },
+    {
+      "text": "SABLE's activation — 2 AP ready.",
+      "kind": "turn",
+      "round": 5
+    },
+    {
+      "text": "ROUND 5 — the void closes in.",
+      "kind": "round",
+      "round": 5
+    },
+    {
+      "text": "HUSK hits SABLE for 3 · roll 37/85.",
+      "kind": "danger",
+      "round": 4
+    },
+    {
+      "text": "HUSK moves to G5.",
+      "kind": "move",
+      "round": 4
+    }
+  ]
+}

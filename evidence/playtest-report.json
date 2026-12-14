@@ -1,0 +1,14 @@
+{
+  "passed": [
+    "deploy",
+    "real canvas movement",
+    "enemy automatic activation",
+    "warp keyboard + canvas input",
+    "aegis keyboard confirmation",
+    "multiple enemy turns",
+    "attack click and hit roll"
+  ],
+  "errors": [],
+  "externalRequests": [],
+  "finalRound": 3
+}
