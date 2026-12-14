@@ -80,6 +80,24 @@ function activate(state, id) {
 
 {
   const state = playing();
+  const oren = activate(state, 'oren');
+  const boss = getUnit(state, 'regent');
+  oren.x = 4; oren.y = 3; boss.x = 7; boss.y = 3; boss.marked = 1;
+  assert.equal(useAbility(state, oren, 'chain', boss), true);
+  assert.equal(boss.hp, 17, 'mark adds two damage to Arc Cascade after boss armor');
+}
+
+{
+  const state = playing();
+  const kael = activate(state, 'kael');
+  getUnit(state, 'oren').shield = 4;
+  useAbility(state, kael, 'aegis', null);
+  assert.equal(getUnit(state, 'oren').shield, 5);
+  assert.equal(state.floats[2].text, '+1 ◈', 'shield popup reports the actual gain');
+}
+
+{
+  const state = playing();
   const boss = getUnit(state, 'regent');
   boss.hp = 1;
   const sable = activate(state, 'sable');
@@ -106,4 +124,4 @@ function activate(state, id) {
   assert.equal(state.phase, 'defeat', 'round limit ends the map');
 }
 
-console.log('EMBERWARD rules: 8 scenarios passed');
+console.log('EMBERWARD rules: 10 scenarios passed');

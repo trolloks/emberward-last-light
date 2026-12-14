@@ -154,8 +154,9 @@ export function useAbility(state, unit, abilityId, target) {
   if (!ability || state.busy || state.phase !== 'playing' || unit.id !== state.currentId || unit.ap < ability.cost) return false;
   if (abilityId === 'aegis') {
     for (const ally of living(state, 'hero').filter((item) => distance(unit, item) <= 2)) {
-      ally.shield = Math.min(5, ally.shield + 3);
-      addFloat(state, ally, '+3 ◈', '#62e6ff');
+      const gained = Math.min(3, 5 - ally.shield);
+      ally.shield += gained;
+      addFloat(state, ally, `+${gained} ◈`, '#62e6ff');
     }
     addLog(state, 'KAEL projects an aegis: nearby allies gain 3 shield.', 'good');
   } else if (abilityId === 'overwatch') {
@@ -185,7 +186,7 @@ export function useAbility(state, unit, abilityId, target) {
     addLog(state, `SABLE paints ${target.name}: +20% hit and +2 damage through next round.`, 'turn');
   } else if (abilityId === 'chain') {
     if (!canTarget(state, unit, target, 4)) return false;
-    dealDamage(state, unit, target, Math.max(1, 4 - target.armor));
+    dealDamage(state, unit, target, Math.max(1, 4 + (target.marked ? 2 : 0) - target.armor));
     const second = living(state, 'enemy').filter((foe) => foe.id !== target.id && distance(target, foe) <= 2)
       .sort((a, b) => distance(target, a) - distance(target, b))[0];
     if (second) {
@@ -229,7 +230,7 @@ export function legalTargets(state, unit = currentUnit(state)) {
 export function inspectTarget(state, unit, target) {
   if (!unit || !target) return null;
   if (state.mode === 'attack') return attackPreview(state, unit, target);
-  if (state.mode === 'chain') return { hit: 100, damage: Math.max(1, 4 - target.armor), chain: 2 };
+  if (state.mode === 'chain') return { hit: 100, damage: Math.max(1, 4 + (target.marked ? 2 : 0) - target.armor), chain: 2, marked: Boolean(target.marked) };
   if (state.mode === 'ram') return { hit: 100, damage: Math.max(1, 4 - target.armor), push: true };
   if (state.mode === 'mark') return { hit: 100, damage: 0, mark: true };
   return null;
