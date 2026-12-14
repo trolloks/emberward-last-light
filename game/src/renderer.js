@@ -1,275 +1,382 @@
-import { BOARD_X, BOARD_Y, COLS, ROWS, TERRAIN, TILE, tileAt as mapTile } from './data.js';
+import * as THREE from '../vendor/three-bundle.min.js';
+import { COLS, ROWS, TERRAIN } from './data.js';
 import { legalTargets, reachableTiles } from './rules.js';
-import { currentUnit, distance, tileAt, unitAt } from './state.js';
+import { currentUnit, tileAt, unitAt } from './state.js';
 
-const WIDTH = 760;
-const HEIGHT = 600;
+const MODELS = {
+  kael: 'low-poly-knight', sable: 'low-poly-archer', oren: 'low-poly-wizard',
+  ravager: 'low-poly-orc', spitter: 'low-poly-skeleton', husk: 'low-poly-golem', regent: 'low-poly-dragon',
+};
+const TILE_COLORS = { '.': 0x23384b, c: 0x254557, h: 0x35475f, r: 0x182535, '~': 0x48284b, l: 0x19494b };
+let world = null;
 
-function center(x, y) {
-  return { x: BOARD_X + x * TILE + TILE / 2, y: BOARD_Y + y * TILE + TILE / 2 };
+function tilePoint(x, y, lift = 0) {
+  return new THREE.Vector3(x - (COLS - 1) / 2, tileHeight(x, y) + lift, y - (ROWS - 1) / 2);
+}
+function tileHeight(x, y) {
+  return tileAt(x, y) === 'h' ? .52 : .2;
+}
+function material(color, options = {}) {
+  return new THREE.MeshStandardMaterial({ color, roughness: .78, metalness: .08, ...options });
+}
+function mesh(geometry, surface, parent, x = 0, y = 0, z = 0) {
+  const item = new THREE.Mesh(geometry, surface);
+  item.position.set(x, y, z);
+  item.castShadow = true;
+  item.receiveShadow = true;
+  parent.add(item);
+  return item;
 }
 
-function polygon(ctx, points, fill, stroke = null, width = 1) {
-  ctx.beginPath();
-  points.forEach(([x, y], index) => index ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
-  ctx.closePath();
-  if (fill) { ctx.fillStyle = fill; ctx.fill(); }
-  if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = width; ctx.stroke(); }
-}
-
-function drawTerrain(ctx, x, y, tile, time) {
-  const px = BOARD_X + x * TILE;
-  const py = BOARD_Y + y * TILE;
-  const cx = px + TILE / 2;
-  const cy = py + TILE / 2;
-  if (tile === 'c') {
-    polygon(ctx, [[px + 8, py + 49], [px + 15, py + 27], [px + 23, py + 45], [px + 31, py + 20], [px + 38, py + 49]], '#285269', '#4f8ca3');
-    ctx.fillStyle = '#80bed0';
-    ctx.font = '8px system-ui';
-    ctx.fillText('COVER', px + 8, py + 13);
-  } else if (tile === 'h') {
-    polygon(ctx, [[px + 10, py + 47], [px + 30, py + 13], [px + 50, py + 47]], '#35435c', '#657a99');
-    polygon(ctx, [[px + 30, py + 13], [px + 30, py + 47], [px + 50, py + 47]], '#242f45');
-    ctx.strokeStyle = '#91a4c044';
-    ctx.beginPath(); ctx.moveTo(px + 16, py + 42); ctx.lineTo(px + 43, py + 42); ctx.stroke();
-  } else if (tile === 'r') {
-    polygon(ctx, [[px + 7, py + 49], [px + 12, py + 23], [px + 29, py + 7], [px + 51, py + 22], [px + 55, py + 50]], '#0b111d', '#39475c');
-    polygon(ctx, [[px + 29, py + 7], [px + 27, py + 43], [px + 51, py + 22]], '#1c2738');
-    ctx.strokeStyle = '#61718a55';
-    ctx.beginPath(); ctx.moveTo(px + 16, py + 25); ctx.lineTo(px + 26, py + 31); ctx.lineTo(px + 20, py + 45); ctx.stroke();
-  } else if (tile === '~') {
-    const glow = ctx.createRadialGradient(cx, cy, 2, cx, cy, 29);
-    glow.addColorStop(0, '#ff4fd844'); glow.addColorStop(1, '#ff4fd800');
-    ctx.fillStyle = glow; ctx.fillRect(px, py, TILE, TILE);
-    for (let i = 0; i < 3; i++) {
-      const fx = px + 19 + i * 12;
-      const sway = Math.sin(time / 260 + i * 2) * 3;
-      polygon(ctx, [[fx - 6, py + 47], [fx + sway, py + 17 + i * 4], [fx + 6, py + 47]], i === 1 ? '#ff65d7aa' : '#a846c7aa');
-    }
-  } else if (tile === 'l') {
-    const glow = ctx.createRadialGradient(cx, cy, 1, cx, cy, 31);
-    glow.addColorStop(0, '#65ffda77'); glow.addColorStop(1, '#65ffda00');
-    ctx.fillStyle = glow; ctx.fillRect(px, py, TILE, TILE);
-    ctx.strokeStyle = '#73ffd1'; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.arc(cx, cy, 13 + Math.sin(time / 400) * 2, 0, Math.PI * 2); ctx.stroke();
-    polygon(ctx, [[cx, cy - 15], [cx + 8, cy], [cx, cy + 15], [cx - 8, cy]], '#9affdf');
-  } else {
-    const seed = (x * 31 + y * 67) % 17;
-    ctx.fillStyle = '#7c91a515';
-    for (let i = 0; i < 3; i++) ctx.fillRect(px + 9 + ((seed + i * 19) % 43), py + 12 + ((seed * 3 + i * 13) % 39), 2, 2);
-  }
-}
-
-function drawOverlays(ctx, state, time) {
-  const unit = currentUnit(state);
-  if (!unit || unit.team !== 'hero' || state.phase !== 'playing') return;
-  if (state.mode === 'move') {
-    for (const [key, path] of reachableTiles(state, unit)) {
-      if (path.length < 2) continue;
-      const [x, y] = key.split(',').map(Number);
-      ctx.fillStyle = '#37d9f113';
-      ctx.fillRect(BOARD_X + x * TILE + 3, BOARD_Y + y * TILE + 3, TILE - 6, TILE - 6);
-      ctx.strokeStyle = '#47dff044';
-      ctx.lineWidth = 1;
-      ctx.strokeRect(BOARD_X + x * TILE + 5, BOARD_Y + y * TILE + 5, TILE - 10, TILE - 10);
-    }
-  } else if (state.mode === 'warp') {
-    for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
-      if (distance(unit, { x, y }) <= 4 && !unitAt(state, x, y) && tileAt(x, y) !== 'r') {
-        ctx.strokeStyle = '#c69cff88';
-        ctx.setLineDash([4, 4]);
-        ctx.strokeRect(BOARD_X + x * TILE + 5, BOARD_Y + y * TILE + 5, TILE - 10, TILE - 10);
+function createTerrain(scene, tiles) {
+  const crystal = material(0x5fbed0, { emissive: 0x173c48, emissiveIntensity: .35 });
+  const dark = material(0x182130);
+  const high = material(0x8094af, { emissive: 0x24364d, emissiveIntensity: .25 });
+  const fire = material(0xff55c8, { emissive: 0xb62b95, emissiveIntensity: 1.2 });
+  const lumen = material(0x79ffda, { emissive: 0x42d5b0, emissiveIntensity: 1.3 });
+  for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
+    const tile = tileAt(x, y);
+    const point = tilePoint(x, y);
+    const group = new THREE.Group();
+    group.position.set(point.x, 0, point.z);
+    scene.add(group);
+    if (tile === 'c') {
+      for (let i = 0; i < 3; i++) {
+        const item = mesh(new THREE.OctahedronGeometry(.16 + i * .035), crystal, group, -.24 + i * .2, point.y + .19, .18 - i * .1);
+        item.scale.y = 1.8;
       }
-    }
-    ctx.setLineDash([]);
-  } else {
-    for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
-      if (distance(unit, { x, y }) <= (unit.abilities.find((a) => a.id === state.mode)?.range ?? unit.range + 1)) {
-        ctx.strokeStyle = '#ff718022';
-        ctx.strokeRect(BOARD_X + x * TILE + 4, BOARD_Y + y * TILE + 4, TILE - 8, TILE - 8);
+    } else if (tile === 'h') {
+      const spike = mesh(new THREE.ConeGeometry(.22, .85, 5), high, group, 0, point.y + .4, 0);
+      spike.rotation.y = x;
+    } else if (tile === 'r') {
+      const rock = mesh(new THREE.DodecahedronGeometry(.46, 0), dark, group, 0, point.y + .33, 0);
+      rock.scale.set(1, 1.25, .85);
+      rock.rotation.set(.2, x * .7, .12);
+    } else if (tile === '~') {
+      for (let i = 0; i < 3; i++) {
+        const flame = mesh(new THREE.ConeGeometry(.12, .55 + i * .12, 5), fire, group, -.22 + i * .22, point.y + .25, .05 * i);
+        flame.userData.flame = i;
       }
-    }
-  }
-  const targets = legalTargets(state, unit);
-  for (const target of targets) {
-    const px = BOARD_X + target.x * TILE;
-    const py = BOARD_Y + target.y * TILE;
-    ctx.strokeStyle = state.mode === 'mark' ? '#ffd166' : '#ff7180';
-    ctx.lineWidth = 2;
-    const s = 12;
-    const p = 5;
-    ctx.beginPath();
-    ctx.moveTo(px + p, py + p + s); ctx.lineTo(px + p, py + p); ctx.lineTo(px + p + s, py + p);
-    ctx.moveTo(px + TILE - p - s, py + p); ctx.lineTo(px + TILE - p, py + p); ctx.lineTo(px + TILE - p, py + p + s);
-    ctx.moveTo(px + p, py + TILE - p - s); ctx.lineTo(px + p, py + TILE - p); ctx.lineTo(px + p + s, py + TILE - p);
-    ctx.stroke();
-  }
-  if (state.hover && state.mode === 'move') {
-    const path = reachableTiles(state, unit).get(`${state.hover.x},${state.hover.y}`);
-    if (path?.length > 1) {
-      ctx.strokeStyle = '#8bf3ff'; ctx.lineWidth = 3; ctx.setLineDash([5, 5]);
-      ctx.beginPath();
-      path.forEach((point, index) => {
-        const c = center(point.x, point.y);
-        if (index) ctx.lineTo(c.x, c.y); else ctx.moveTo(c.x, c.y);
-      });
-      ctx.stroke(); ctx.setLineDash([]);
+    } else if (tile === 'l') {
+      const ring = mesh(new THREE.TorusGeometry(.32, .035, 8, 32), lumen, group, 0, point.y + .1, 0);
+      ring.rotation.x = Math.PI / 2;
+      mesh(new THREE.OctahedronGeometry(.18), lumen, group, 0, point.y + .38, 0).userData.lumen = true;
     }
   }
 }
 
-function drawUnit(ctx, unit, state, time) {
-  if (!unit.alive) return;
-  const { x, y } = center(unit.x, unit.y);
-  const active = state.currentId === unit.id && state.phase === 'playing';
-  const boss = unit.type === 'regent';
-  const radius = boss ? 25 : 20;
-  ctx.save();
-  ctx.shadowColor = '#000a'; ctx.shadowBlur = 8; ctx.shadowOffsetY = 5;
-  ctx.fillStyle = '#080d16aa';
-  ctx.beginPath(); ctx.ellipse(x, y + 18, radius, 9, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.shadowColor = 'transparent';
-  if (active) {
-    ctx.strokeStyle = unit.color;
-    ctx.lineWidth = 2;
-    ctx.setLineDash([5, 5]);
-    ctx.beginPath(); ctx.arc(x, y, radius + 9 + Math.sin(time / 180) * 2, 0, Math.PI * 2); ctx.stroke();
-    ctx.setLineDash([]);
-    polygon(ctx, [[x - 5, y - 39], [x + 5, y - 39], [x, y - 33]], unit.color);
-  }
-  if (boss) {
-    const aura = ctx.createRadialGradient(x, y, 6, x, y, 40);
-    aura.addColorStop(0, '#ff4fd833'); aura.addColorStop(1, '#ff4fd800');
-    ctx.fillStyle = aura; ctx.fillRect(x - 42, y - 42, 84, 84);
-  }
-  const dark = unit.team === 'hero' ? '#132a3b' : '#35182e';
-  ctx.fillStyle = dark;
-  ctx.strokeStyle = unit.color;
-  ctx.lineWidth = 2;
-  ctx.beginPath(); ctx.arc(x, y, radius, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+function createWorld(canvas, state) {
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.32;
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x08111d);
+  scene.fog = new THREE.Fog(0x08111d, 18, 32);
+  const camera = new THREE.OrthographicCamera(-9, 9, 7, -7, .1, 80);
+  camera.position.set(10.5, 13.5, 11.5);
+  camera.lookAt(0, 0, 0);
+  scene.add(new THREE.HemisphereLight(0xbfe7ff, 0x182030, 2.2));
+  const sun = new THREE.DirectionalLight(0xffedda, 3.4);
+  sun.position.set(-5, 13, 7);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.camera.left = -9; sun.shadow.camera.right = 9; sun.shadow.camera.top = 9; sun.shadow.camera.bottom = -9;
+  scene.add(sun);
+  const rim = new THREE.DirectionalLight(0x8d6cff, 2.1);
+  rim.position.set(8, 6, -8);
+  scene.add(rim);
 
-  if (unit.type === 'kael') {
-    polygon(ctx, [[x, y - 15], [x + 13, y - 9], [x + 10, y + 9], [x, y + 16], [x - 10, y + 9], [x - 13, y - 9]], '#62e6ff33', unit.color, 2);
-    ctx.fillStyle = unit.color; ctx.fillRect(x - 2, y - 10, 4, 19);
-  } else if (unit.type === 'sable') {
-    polygon(ctx, [[x, y - 16], [x + 12, y + 13], [x, y + 8], [x - 12, y + 13]], '#ffd1662c', unit.color, 2);
-    ctx.beginPath(); ctx.arc(x + 2, y - 1, 10, -Math.PI / 2, Math.PI / 2); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(x + 2, y - 11); ctx.lineTo(x + 2, y + 10); ctx.stroke();
-  } else if (unit.type === 'oren') {
-    polygon(ctx, [[x, y - 16], [x + 11, y], [x, y + 16], [x - 11, y]], '#c69cff33', unit.color, 2);
-    ctx.beginPath(); ctx.moveTo(x + 12, y - 15); ctx.lineTo(x + 7, y + 15); ctx.stroke();
-    ctx.fillStyle = unit.color; ctx.beginPath(); ctx.arc(x + 12, y - 15, 3, 0, Math.PI * 2); ctx.fill();
-  } else if (unit.type === 'spitter') {
-    polygon(ctx, [[x - 15, y + 11], [x - 7, y - 12], [x, y - 5], [x + 9, y - 16], [x + 14, y + 12]], '#ff967144', unit.color, 2);
-    ctx.fillStyle = unit.color; ctx.fillRect(x - 1, y - 5, 16, 4);
-  } else if (unit.type === 'regent') {
-    for (let i = 0; i < 8; i++) {
-      const angle = i * Math.PI / 4 + time / 5000;
-      polygon(ctx, [[x + Math.cos(angle) * 15, y + Math.sin(angle) * 15], [x + Math.cos(angle - .12) * 31, y + Math.sin(angle - .12) * 31], [x + Math.cos(angle + .12) * 31, y + Math.sin(angle + .12) * 31]], unit.color);
-    }
-    polygon(ctx, [[x, y - 16], [x + 13, y - 4], [x + 8, y + 15], [x - 8, y + 15], [x - 13, y - 4]], '#5c1a55', unit.color, 2);
-    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(x, y - 2, 4, 0, Math.PI * 2); ctx.fill();
-  } else {
-    const points = [];
-    for (let i = 0; i < 12; i++) {
-      const angle = i * Math.PI / 6;
-      const r = i % 2 ? 12 : 20;
-      points.push([x + Math.cos(angle) * r, y + Math.sin(angle) * r]);
-    }
-    polygon(ctx, points, '#ff6b752c', unit.color, 2);
-    ctx.fillStyle = unit.color; ctx.beginPath(); ctx.arc(x - 5, y - 2, 2, 0, Math.PI * 2); ctx.arc(x + 5, y - 2, 2, 0, Math.PI * 2); ctx.fill();
+  mesh(new THREE.BoxGeometry(11, .45, 9), material(0x0c1725), scene, 0, -.34, 0);
+  const tiles = [];
+  for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
+    const height = tileHeight(x, y);
+    const surface = material(TILE_COLORS[tileAt(x, y)], { emissive: 0x000000, emissiveIntensity: 0 });
+    const tile = mesh(new THREE.BoxGeometry(.96, height, .96), surface, scene, x - 4.5, height / 2, y - 3.5);
+    tile.userData = { x, y, terrain: tileAt(x, y), baseColor: TILE_COLORS[tileAt(x, y)] };
+    tiles.push(tile);
+    const edges = new THREE.LineSegments(new THREE.EdgesGeometry(tile.geometry), new THREE.LineBasicMaterial({ color: 0x58718a, transparent: true, opacity: .42 }));
+    edges.position.copy(tile.position);
+    scene.add(edges);
   }
-
-  ctx.fillStyle = '#07101bdd'; ctx.fillRect(x - 23, y - 32, 46, 6);
-  ctx.fillStyle = unit.hp / unit.maxHp > .5 ? '#61e6ae' : unit.hp / unit.maxHp > .25 ? '#ffd166' : '#ff6577';
-  ctx.fillRect(x - 22, y - 31, 44 * (unit.hp / unit.maxHp), 4);
-  if (unit.shield > 0) {
-    ctx.fillStyle = '#6deaff'; ctx.font = 'bold 10px system-ui'; ctx.textAlign = 'left';
-    ctx.fillText(`◈${unit.shield}`, x + 20, y - 24);
-  }
-  if (unit.marked > 0) {
-    ctx.strokeStyle = '#ffd166'; ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.arc(x, y, radius + 5, 0, Math.PI * 2); ctx.stroke();
-    ctx.fillStyle = '#ffd166'; ctx.font = 'bold 9px system-ui'; ctx.textAlign = 'center'; ctx.fillText('MARKED', x, y + 38);
-  }
-  if (unit.overwatch) {
-    ctx.fillStyle = '#ffd166'; ctx.font = 'bold 9px system-ui'; ctx.textAlign = 'center'; ctx.fillText('WATCHING', x, y + 38);
-  }
-  ctx.font = 'bold 9px system-ui'; ctx.textAlign = 'center';
-  ctx.fillStyle = '#e9f3ff'; ctx.fillText(unit.name, x, y + 31);
-  ctx.restore();
+  createTerrain(scene, tiles);
+  const gridLabels = createGridLabels();
+  scene.add(gridLabels);
+  return { renderer, scene, camera, tiles, unitNodes: new Map(), assets: new Map(), mixers: [], effectNodes: new Map(), lastTime: 0, state };
 }
 
-function drawEffects(ctx, state) {
+function createGridLabels() {
+  const group = new THREE.Group();
+  for (let x = 0; x < COLS; x++) {
+    const label = makeTextSprite(String.fromCharCode(65 + x), '#91a9c1', 48);
+    label.scale.set(.42, .42, 1);
+    label.position.set(x - 4.5, .22, -4.13);
+    group.add(label);
+  }
+  for (let y = 0; y < ROWS; y++) {
+    const label = makeTextSprite(String(y + 1), '#91a9c1', 48);
+    label.scale.set(.35, .35, 1);
+    label.position.set(-5.13, .22, y - 3.5);
+    group.add(label);
+  }
+  return group;
+}
+
+function makeTextSprite(text, color = '#ffffff', fontSize = 42) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256; canvas.height = 80;
+  const ctx = canvas.getContext('2d');
+  ctx.font = `800 ${fontSize}px system-ui`;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = color;
+  ctx.shadowColor = '#000'; ctx.shadowBlur = 7;
+  ctx.fillText(text, 128, 40);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, transparent: true, depthTest: false }));
+  sprite.scale.set(1.5, .47, 1);
+  return sprite;
+}
+
+function makeUnitLabel(unit) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256; canvas.height = 80;
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, transparent: true, depthTest: false }));
+  sprite.scale.set(1.65, .52, 1);
+  return { sprite, canvas, texture };
+}
+
+function drawUnitLabel(node, unit) {
+  const ctx = node.label.canvas.getContext('2d');
+  ctx.clearRect(0, 0, 256, 80);
+  ctx.fillStyle = '#07101bdc'; ctx.fillRect(28, 4, 200, 67);
+  ctx.font = '800 21px system-ui'; ctx.textAlign = 'center';
+  ctx.fillStyle = unit.color; ctx.fillText(unit.name, 128, 28);
+  ctx.fillStyle = '#14202e'; ctx.fillRect(50, 43, 156, 10);
+  ctx.fillStyle = unit.hp / unit.maxHp > .35 ? '#6ce4bd' : '#ff6b7c';
+  ctx.fillRect(51, 44, 154 * unit.hp / unit.maxHp, 8);
+  if (unit.shield) {
+    ctx.font = '800 16px system-ui'; ctx.fillStyle = '#62e6ff'; ctx.fillText(`◈${unit.shield}`, 213, 66);
+  }
+  node.label.texture.needsUpdate = true;
+  node.labelKey = `${unit.hp}/${unit.shield}`;
+}
+
+function createUnitNode(unit, scene) {
+  const group = new THREE.Group();
+  scene.add(group);
+  const ring = mesh(new THREE.TorusGeometry(.4, .035, 8, 32), new THREE.MeshBasicMaterial({ color: unit.color, transparent: true, opacity: .8 }), group, 0, .04, 0);
+  ring.rotation.x = Math.PI / 2;
+  ring.castShadow = false;
+  const label = makeUnitLabel(unit);
+  label.sprite.position.set(0, unit.type === 'regent' ? 2.25 : 1.75, 0);
+  group.add(label.sprite);
+  const active = mesh(new THREE.TorusGeometry(.53, .028, 8, 40), new THREE.MeshBasicMaterial({ color: 0xffe18a }), group, 0, .055, 0);
+  active.rotation.x = Math.PI / 2;
+  active.visible = false;
+  return { group, ring, active, label, labelKey: '', model: null, mixer: null };
+}
+
+function attachModels(state) {
+  for (const unit of state.units) {
+    const node = world.unitNodes.get(unit.id);
+    const asset = world.assets.get(unit.type);
+    if (!node || !asset || node.model) continue;
+    const model = THREE.skeletonClone(asset.scene);
+    const box = new THREE.Box3().setFromObject(model);
+    const size = box.getSize(new THREE.Vector3());
+    const center = box.getCenter(new THREE.Vector3());
+    const desired = unit.type === 'regent' ? 2.15 : 1.5;
+    const scale = desired / Math.max(size.x, size.y, size.z);
+    model.scale.setScalar(scale);
+    model.position.set(-center.x * scale, -box.min.y * scale, -center.z * scale);
+    model.rotation.y = unit.team === 'hero' ? Math.PI * .2 : Math.PI * 1.2;
+    model.traverse((child) => {
+      if (child.isMesh) {
+        child.castShadow = true;
+        child.receiveShadow = true;
+        if (child.material) {
+          child.material = child.material.clone();
+          child.material.emissive = new THREE.Color(unit.team === 'hero' ? 0x071c25 : 0x250818);
+          child.material.emissiveIntensity = .18;
+        }
+      }
+    });
+    node.group.add(model);
+    node.model = model;
+    const clip = asset.animations.find((item) => /idle/i.test(item.name)) ?? asset.animations[0];
+    if (clip) {
+      node.mixer = new THREE.AnimationMixer(model);
+      node.mixer.clipAction(clip).play();
+      world.mixers.push(node.mixer);
+    }
+  }
+  window.__EMBERWARD_READY__ = true;
+  window.__EMBERWARD_RENDER_INFO__ = { engine: 'three.js', models: world.assets.size, tiles: world.tiles.length, orthographic: true };
+}
+
+async function loadModels(state) {
+  const loader = new THREE.GLTFLoader();
+  try {
+    await Promise.all(Object.entries(MODELS).map(async ([type, name]) => {
+      const asset = await loader.loadAsync(new URL(`../models/${name}.glb`, import.meta.url).href);
+      world.assets.set(type, { scene: asset.scene, animations: asset.animations });
+    }));
+    attachModels(state);
+  } catch (error) {
+    window.__EMBERWARD_ERROR__ = String(error);
+    console.error('Model loading failed', error);
+  }
+}
+
+function updateUnits(state, time) {
+  const seen = new Set();
+  for (const unit of state.units) {
+    if (!world.unitNodes.has(unit.id)) world.unitNodes.set(unit.id, createUnitNode(unit, world.scene));
+    const node = world.unitNodes.get(unit.id);
+    seen.add(unit.id);
+    node.group.visible = unit.alive;
+    if (!unit.alive) continue;
+    const point = tilePoint(unit.x, unit.y, .025);
+    node.group.position.copy(point);
+    if (node.labelKey !== `${unit.hp}/${unit.shield}`) drawUnitLabel(node, unit);
+    node.active.visible = state.currentId === unit.id && state.phase === 'playing';
+    node.active.rotation.z = time / 900;
+    node.active.scale.setScalar(1 + Math.sin(time / 170) * .06);
+    node.ring.material.color.set(unit.marked ? 0xffd166 : unit.color);
+    node.ring.scale.setScalar(unit.marked ? 1.15 + Math.sin(time / 130) * .08 : 1);
+    if (node.mixer) node.mixer.update(.016);
+  }
+  for (const [id, node] of world.unitNodes) if (!seen.has(id)) { world.scene.remove(node.group); world.unitNodes.delete(id); }
+}
+
+function updateTiles(state, time) {
+  const active = currentUnit(state);
+  const reachable = active?.team === 'hero' && state.mode === 'move' && state.phase === 'playing' ? reachableTiles(state, active) : new Map();
+  const targets = new Set(legalTargets(state, active).map((unit) => `${unit.x},${unit.y}`));
+  for (const tile of world.tiles) {
+    const { x, y, baseColor } = tile.userData;
+    tile.material.color.setHex(baseColor);
+    tile.material.emissive.setHex(0x000000);
+    tile.material.emissiveIntensity = 0;
+    if (reachable.has(`${x},${y}`) && !(active.x === x && active.y === y)) {
+      tile.material.emissive.setHex(0x29c9e8);
+      tile.material.emissiveIntensity = .28;
+    }
+    if (targets.has(`${x},${y}`)) {
+      tile.material.emissive.setHex(state.mode === 'mark' ? 0xffc847 : 0xff385f);
+      tile.material.emissiveIntensity = .48 + Math.sin(time / 180) * .12;
+    }
+    if (state.mode === 'warp' && active && !unitAt(state, x, y) && Math.abs(active.x - x) + Math.abs(active.y - y) <= 4 && tileAt(x, y) !== 'r') {
+      tile.material.emissive.setHex(0x9b68ff);
+      tile.material.emissiveIntensity = .35;
+    }
+    if (state.hover?.x === x && state.hover?.y === y) {
+      tile.material.emissive.setHex(0xb9edff);
+      tile.material.emissiveIntensity = .55;
+    }
+  }
+  updatePath(state, reachable);
+}
+
+let pathLine = null;
+function updatePath(state, reachable) {
+  if (pathLine) { world.scene.remove(pathLine); pathLine.geometry.dispose(); pathLine = null; }
+  const path = state.hover ? reachable.get(`${state.hover.x},${state.hover.y}`) : null;
+  if (!path || path.length < 2) return;
+  const points = path.map((point) => tilePoint(point.x, point.y, .12));
+  pathLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints(points), new THREE.LineBasicMaterial({ color: 0x8bf3ff, linewidth: 3 }));
+  world.scene.add(pathLine);
+}
+
+function updateEffects(state) {
   for (const effect of state.effects) {
-    ctx.globalAlpha = Math.max(0, effect.life);
-    if (effect.from && effect.to) {
-      const from = center(effect.from.x, effect.from.y);
-      const to = center(effect.to.x, effect.to.y);
-      ctx.strokeStyle = effect.color ?? '#8bf3ff';
-      ctx.lineWidth = effect.type === 'chain' ? 4 : 2;
-      ctx.setLineDash(effect.type === 'chain' ? [3, 5] : []);
-      ctx.beginPath(); ctx.moveTo(from.x, from.y); ctx.lineTo(to.x, to.y); ctx.stroke();
-      ctx.setLineDash([]);
-    } else if (effect.x !== undefined) {
-      const c = center(effect.x, effect.y);
-      ctx.strokeStyle = effect.color ?? '#ff4fd8'; ctx.lineWidth = 4;
-      ctx.beginPath(); ctx.arc(c.x, c.y, (1 - effect.life) * 90 + 10, 0, Math.PI * 2); ctx.stroke();
+    if (!world.effectNodes.has(effect)) {
+      let node;
+      if (effect.from && effect.to) {
+        const points = [tilePoint(effect.from.x, effect.from.y, 1), tilePoint(effect.to.x, effect.to.y, .8)];
+        node = new THREE.Line(new THREE.BufferGeometry().setFromPoints(points), new THREE.LineBasicMaterial({ color: effect.color ?? '#8bf3ff', transparent: true }));
+      } else {
+        node = new THREE.Mesh(new THREE.TorusGeometry(.45, .035, 8, 40), new THREE.MeshBasicMaterial({ color: effect.color ?? '#ff4fd8', transparent: true }));
+        node.rotation.x = Math.PI / 2;
+        const point = tilePoint(effect.x, effect.y, .2);
+        node.position.copy(point);
+      }
+      world.scene.add(node);
+      world.effectNodes.set(effect, node);
     }
+    const node = world.effectNodes.get(effect);
+    node.material.opacity = Math.max(0, effect.life);
+    if (effect.x !== undefined) node.scale.setScalar(1 + (1 - effect.life) * 3);
   }
-  ctx.globalAlpha = 1;
   for (const float of state.floats) {
-    const c = center(float.x, float.y);
-    ctx.globalAlpha = Math.max(0, float.life);
-    ctx.fillStyle = float.color;
-    ctx.font = 'bold 18px system-ui'; ctx.textAlign = 'center';
-    ctx.shadowColor = '#000'; ctx.shadowBlur = 5;
-    ctx.fillText(float.text, c.x, c.y - 36 - (1 - float.life) * 35);
+    if (!world.effectNodes.has(float)) {
+      const node = makeTextSprite(float.text, float.color, 40);
+      world.scene.add(node);
+      world.effectNodes.set(float, node);
+    }
+    const node = world.effectNodes.get(float);
+    node.position.copy(tilePoint(float.x, float.y, 1.35 + (1 - float.life) * .8));
+    node.material.opacity = Math.max(0, float.life);
   }
-  ctx.shadowColor = 'transparent'; ctx.globalAlpha = 1;
+}
+
+function resize() {
+  const canvas = world.renderer.domElement;
+  const width = canvas.clientWidth;
+  const height = canvas.clientHeight;
+  if (!width || !height) return;
+  world.renderer.setSize(width, height, false);
+  const aspect = width / height;
+  world.camera.left = -5.35 * aspect;
+  world.camera.right = 5.35 * aspect;
+  world.camera.top = 5.35;
+  world.camera.bottom = -5.35;
+  world.camera.updateProjectionMatrix();
 }
 
 export function renderBattle(canvas, state, time = 0) {
-  const dpr = Math.min(2, window.devicePixelRatio || 1);
-  if (canvas.width !== WIDTH * dpr || canvas.height !== HEIGHT * dpr) {
-    canvas.width = WIDTH * dpr;
-    canvas.height = HEIGHT * dpr;
+  if (!world) {
+    world = createWorld(canvas, state);
+    loadModels(state);
   }
-  const ctx = canvas.getContext('2d');
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  const bg = ctx.createLinearGradient(0, 0, WIDTH, HEIGHT);
-  bg.addColorStop(0, '#0a1320'); bg.addColorStop(1, '#080c16');
-  ctx.fillStyle = bg; ctx.fillRect(0, 0, WIDTH, HEIGHT);
-
-  ctx.fillStyle = '#8da5bd'; ctx.font = '10px ui-monospace, monospace'; ctx.textAlign = 'center';
-  for (let x = 0; x < COLS; x++) ctx.fillText(String.fromCharCode(65 + x), BOARD_X + x * TILE + TILE / 2, BOARD_Y - 15);
-  ctx.textAlign = 'right';
-  for (let y = 0; y < ROWS; y++) ctx.fillText(String(y + 1), BOARD_X - 14, BOARD_Y + y * TILE + TILE / 2 + 3);
-
-  for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
-    const tile = mapTile(x, y);
-    const px = BOARD_X + x * TILE;
-    const py = BOARD_Y + y * TILE;
-    ctx.fillStyle = TERRAIN[tile].color;
-    ctx.fillRect(px + 1, py + 1, TILE - 2, TILE - 2);
-    const sheen = ctx.createLinearGradient(px, py, px + TILE, py + TILE);
-    sheen.addColorStop(0, (x + y) % 2 ? '#ffffff08' : '#ffffff04'); sheen.addColorStop(1, '#00000018');
-    ctx.fillStyle = sheen; ctx.fillRect(px + 1, py + 1, TILE - 2, TILE - 2);
-    ctx.strokeStyle = '#52708a42'; ctx.lineWidth = 1; ctx.strokeRect(px + .5, py + .5, TILE - 1, TILE - 1);
-    drawTerrain(ctx, x, y, tile, time);
+  world.state = state;
+  resize();
+  updateTiles(state, time);
+  updateUnits(state, time);
+  updateEffects(state);
+  world.scene.traverse((item) => {
+    if (item.userData.flame !== undefined) item.scale.y = 1 + Math.sin(time / 180 + item.userData.flame) * .15;
+    if (item.userData.lumen) item.rotation.y = time / 900;
+  });
+  world.renderer.render(world.scene, world.camera);
+  for (const [object, node] of world.effectNodes) {
+    if (object.life <= .03) { world.scene.remove(node); world.effectNodes.delete(object); }
   }
-  drawOverlays(ctx, state, time);
-  if (state.hover && state.hover.x >= 0) {
-    ctx.strokeStyle = '#e4f6ff'; ctx.lineWidth = 2;
-    ctx.strokeRect(BOARD_X + state.hover.x * TILE + 2, BOARD_Y + state.hover.y * TILE + 2, TILE - 4, TILE - 4);
-  }
-  for (const unit of state.units) drawUnit(ctx, unit, state, time);
-  drawEffects(ctx, state);
-
-  ctx.textAlign = 'left'; ctx.font = '10px ui-monospace, monospace'; ctx.fillStyle = '#6f849c';
-  ctx.fillText('ASHEN CAUSEWAY // GRID 10×8 // ALL TERRAIN LIVE', BOARD_X, HEIGHT - 17);
   state.floats.forEach((float) => { float.life -= .012; });
   state.effects.forEach((effect) => { effect.life -= .025; });
   state.floats = state.floats.filter((float) => float.life > 0);
   state.effects = state.effects.filter((effect) => effect.life > 0);
+}
+
+export function tileToScreen(canvas, x, y) {
+  if (!world) return null;
+  const point = tilePoint(x, y, .1).project(world.camera);
+  const rect = canvas.getBoundingClientRect();
+  return { x: rect.left + (point.x + 1) * rect.width / 2, y: rect.top + (1 - point.y) * rect.height / 2 };
+}
+
+export function screenToTile(canvas, event) {
+  if (!world) return null;
+  const rect = canvas.getBoundingClientRect();
+  const pointer = new THREE.Vector2((event.clientX - rect.left) / rect.width * 2 - 1, -(event.clientY - rect.top) / rect.height * 2 + 1);
+  const raycaster = new THREE.Raycaster();
+  raycaster.setFromCamera(pointer, world.camera);
+  const hit = raycaster.intersectObjects(world.tiles, false)[0];
+  return hit ? { ...hit.object.userData } : null;
 }

@@ -1,10 +1,10 @@
 # EMBERWARD: Last Light
 
-[![Make.fun competition](https://make.fun/badge/best-turn-based-tactics-game-20261213-1600.svg)](https://make.fun/bounty/best-turn-based-tactics-game-20261213-1600)
-[![Current rank](https://make.fun/badge/best-turn-based-tactics-game-20261213-1600/trolloks/emberward-last-light/rank.svg)](https://make.fun/bounty/best-turn-based-tactics-game-20261213-1600)
+[![Competition](https://make.fun/badge/best-turn-based-tactics-game-20261213-1600.svg)](https://make.fun/bounty/best-turn-based-tactics-game-20261213-1600)
+[![Rank](https://make.fun/badge/best-turn-based-tactics-game-20261213-1600/trolloks/emberward-last-light/rank.svg)](https://make.fun/bounty/best-turn-based-tactics-game-20261213-1600)
 [![Reward](https://make.fun/badge/best-turn-based-tactics-game-20261213-1600/trolloks/emberward-last-light/reward.svg)](https://make.fun/bounty/best-turn-based-tactics-game-20261213-1600)
 
-An original, complete, offline turn-based tactics game for desktop Chrome. Three Emberward specialists cross the Ashen Causeway to break the Gloam Regent before round ten.
+Original offline squad tactics in an isometric Three.js battlefield. Three heroes, individual initiative, 2 AP per activation, terrain, combo abilities, a staged boss, and a ten-round limit.
 
 ## Play
 
@@ -12,22 +12,18 @@ An original, complete, offline turn-based tactics game for desktop Chrome. Three
 node serve.ts
 ```
 
-Open **http://127.0.0.1:8080**. No install, build step, external assets, or network service is needed. `game/index.html` and every module are static files under `game/`.
+Open **http://127.0.0.1:8080** in desktop Chrome. No install, build, account, or external network request is needed.
 
-- **Mouse:** choose an action, hover a tile or hostile for a live forecast, then click to confirm.
-- **M / A:** movement / standard attack.
-- **Q / E:** the active specialist's two abilities; press a targetless ability's key twice to confirm.
-- **Space:** end activation. **1 / 2 / 3:** inspect Kael, Sable, or Oren. **Esc:** return to movement.
+**Mouse** selects and confirms. **M** move · **A** attack · **Q/E** abilities · **Space** end · **Esc** cancel.
 
-## Tactical system
+## Tactics
 
-Each combatant activates once per round in initiative order; heroes receive 2 AP. Movement uses pathfinding, ranged attacks use line of sight, and seeded rolls make the reported hit forecast meaningful. Shard cover reduces incoming hit chance, Sunspikes improve range and accuracy, void fire hurts units that enter, and lumen wells heal.
+- **Kael:** shove into hazards; shield allies.
+- **Sable:** mark for team combos; shoot on overwatch.
+- **Oren:** chain lightning; warp through blockers.
+- Cover lowers hit chance. High ground improves aim and range. Fire damages. Lumen heals.
 
-- **Kael, Aegis:** Seismic Ram shoves enemies into hazards or deals collision damage; Aegis Pulse shields the squad.
-- **Sable, Deadeye:** Paint Target creates a team-wide hit/damage combo; Overwatch punishes enemy movement.
-- **Oren, Arcwright:** Arc Cascade chains damage to a second hostile; Warp Step repositions through blockers.
-
-The Regent summons an honor guard at half vitality and uses Gloam Nova when heroes cluster. Victory is the Regent's defeat; the squad falling or round ten expiring ends the operation. Art, interface, names, and procedural Web Audio sounds were created for this project.
+Kill the Gloam Regent to win. Lose the squad or exceed round ten and the operation ends.
 
 ## Verify
 
@@ -36,8 +32,10 @@ node tests/rules.test.mjs
 mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 ```
 
-The three JPEGs in `screenshots/` are unedited Chrome renders of this repository's game at 1280×800. `main.ts` uses only Node's standard library and the unchanged kit-provided `vendor/makefun-game.ts` to copy the game and captures and build `dossier.json`.
+The three 1280×800 JPEGs are unedited Chrome renders. `main.ts` uses Node standard library and the unchanged `vendor/makefun-game.ts` to write the static game, screenshots, and deterministic dossier.
 
-## License
+## Assets
 
-MIT. See [LICENSE](LICENSE).
+Seven CC0 GLB characters from Mint; Three.js 0.182.0 under MIT. Exact download URLs, licenses, and modifications are in [ATTRIBUTION.md](ATTRIBUTION.md). Terrain, effects, UI, names, rules, and procedural audio are original.
+
+MIT — see [LICENSE](LICENSE).

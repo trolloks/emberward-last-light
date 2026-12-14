@@ -34,7 +34,7 @@ export function createDemoBattle(kind) {
     place(state, 'sable', 2, 4, 8);
     place(state, 'oren', 4, 3, 9);
     place(state, 'regent', 7, 3, 11).marked = 1;
-    place(state, 'spitter-a', 8, 2, 5);
+    place(state, 'spitter-a', 9, 2, 5);
     place(state, 'spitter-b', 8, 4, 4);
     place(state, 'ravager-a', 6, 2, 3);
     place(state, 'ravager-b', 6, 6, 0).alive = false;

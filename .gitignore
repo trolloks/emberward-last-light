@@ -2,3 +2,5 @@ out/
 out-second/
 node_modules/
 .DS_Store
+.serena/
+evidence/review-*

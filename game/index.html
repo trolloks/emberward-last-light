@@ -10,86 +10,73 @@
 </head>
 <body>
   <header class="topbar">
-    <div class="brand"><span class="brand-mark">E//W</span><div><h1>EMBERWARD</h1><p>LAST LIGHT · TACTICAL EXPEDITION</p></div></div>
-    <div class="mission-heading"><span class="eyebrow">OPERATION 01</span><strong>THE ASHEN CAUSEWAY</strong></div>
+    <div class="brand"><span class="brand-mark">E//W</span><h1>EMBERWARD</h1></div>
+    <strong class="mission-heading">ASHEN CAUSEWAY</strong>
     <div class="round-block"><span id="round-label">ROUND 1 / 10</span><div class="round-pips" id="round-pips"></div></div>
-    <button id="audio-toggle" class="icon-button" aria-label="Toggle sound" title="Toggle procedural sound">SOUND ON</button>
-    <button id="help-button" class="icon-button" aria-label="Show field manual">FIELD MANUAL</button>
+    <button id="audio-toggle" class="icon-button" aria-label="Toggle sound">SOUND</button>
+    <button id="help-button" class="icon-button" aria-label="Show controls">?</button>
   </header>
 
   <main class="layout">
     <aside class="left-rail">
       <section class="panel objective-panel">
-        <span class="eyebrow">PRIMARY OBJECTIVE</span>
-        <h2>SLAY THE<br><em>GLOAM REGENT</em></h2>
-        <p>Break the boss before round 10. Losing the whole squad ends the run.</p>
-        <div class="boss-status"><span>BOSS VITALITY</span><strong id="boss-hp">22 / 22</strong></div>
+        <span class="eyebrow">OBJECTIVE</span>
+        <h2>KILL THE<br><em>REGENT</em></h2>
+        <div class="boss-status"><span>BOSS</span><strong id="boss-hp">22 / 22</strong></div>
         <div class="meter"><i id="boss-meter"></i></div>
       </section>
 
       <section class="panel turn-panel">
-        <div class="section-heading"><span class="eyebrow">INITIATIVE SEQUENCE</span><span class="live-dot">LIVE</span></div>
+        <div class="section-heading"><span class="eyebrow">TURN ORDER</span><span class="live-dot">LIVE</span></div>
         <div id="turn-order" class="turn-order" aria-label="Turn order"></div>
-        <p class="microcopy">Every combatant activates once per round. Heroes act on cyan turns; the enemy acts automatically.</p>
       </section>
 
       <section class="panel log-panel">
-        <span class="eyebrow">COMBAT UPLINK</span>
+        <span class="eyebrow">COMBAT LOG</span>
         <div id="combat-log" class="combat-log" aria-live="polite"></div>
       </section>
     </aside>
 
     <section class="battle-column">
       <div class="board-frame">
-        <div class="board-topline"><span><i class="status-light"></i> TACTICAL LINK ESTABLISHED</span><span id="phase-label">AWAITING DEPLOYMENT</span></div>
-        <canvas id="battlefield" width="760" height="600" aria-label="Ten by eight tactical battlefield. Use mouse or keyboard to move and attack."></canvas>
-        <div id="tile-readout" class="tile-readout">Hover a tile to inspect terrain</div>
+        <div class="board-topline"><span><i class="status-light"></i> EMBERWARD</span><span id="phase-label">READY</span></div>
+        <canvas id="battlefield" width="760" height="600" aria-label="Isometric 3D tactical battlefield"></canvas>
+        <div id="tile-readout" class="tile-readout">A1 · ASHFIELD</div>
       </div>
       <div class="action-dock">
-        <button class="action selected" data-mode="move"><kbd>M</kbd><span><strong>MOVE</strong><small>1 AP · path preview</small></span></button>
-        <button class="action" data-mode="attack"><kbd>A</kbd><span><strong>ATTACK</strong><small id="attack-detail">1 AP · once / turn</small></span></button>
+        <button class="action selected" data-mode="move"><kbd>M</kbd><span><strong>MOVE</strong><small>1 AP</small></span></button>
+        <button class="action" data-mode="attack"><kbd>A</kbd><span><strong>ATTACK</strong><small id="attack-detail">1 AP</small></span></button>
         <button class="action ability" id="ability-one" data-mode=""><kbd>Q</kbd><span><strong>ABILITY</strong><small>1 AP</small></span></button>
         <button class="action ability" id="ability-two" data-mode=""><kbd>E</kbd><span><strong>ABILITY</strong><small>2 AP</small></span></button>
-        <button id="end-turn" class="end-turn"><span>END ACTIVATION</span><kbd>SPACE</kbd></button>
+        <button id="end-turn" class="end-turn"><span>END</span><kbd>SPACE</kbd></button>
       </div>
     </section>
 
     <aside class="right-rail">
       <section class="panel unit-panel">
-        <span class="eyebrow">ACTIVE OPERATIVE</span>
+        <span class="eyebrow">ACTIVE</span>
         <div class="unit-identity"><div id="unit-glyph" class="unit-glyph">S</div><div><h2 id="unit-name">SABLE</h2><p id="unit-role">DEADEYE</p></div><span id="ap-badge" class="ap-badge">2 AP</span></div>
-        <div class="vital-row"><span>VITALITY</span><strong id="unit-hp">10 / 10</strong></div>
+        <div class="vital-row"><span>HP</span><strong id="unit-hp">10 / 10</strong></div>
         <div class="meter hero"><i id="unit-meter"></i></div>
         <div class="stat-grid">
           <div><span>MOVE</span><strong id="stat-move">3</strong></div>
           <div><span>RANGE</span><strong id="stat-range">5</strong></div>
-          <div><span>DAMAGE</span><strong id="stat-damage">4</strong></div>
-          <div><span>BASE HIT</span><strong id="stat-hit">80%</strong></div>
+          <div><span>DMG</span><strong id="stat-damage">4</strong></div>
+          <div><span>HIT</span><strong id="stat-hit">80%</strong></div>
         </div>
         <div id="status-list" class="status-list"></div>
       </section>
 
       <section class="panel preview-panel">
-        <span class="eyebrow">TACTICAL FORECAST</span>
-        <div id="target-preview" class="target-preview empty">
-          <div class="crosshair">⌖</div>
-          <h3>NO TARGET ACQUIRED</h3>
-          <p>Select Attack or an ability, then hover a hostile to preview the outcome.</p>
-        </div>
+        <span class="eyebrow">FORECAST</span>
+        <div id="target-preview" class="target-preview empty"><div class="crosshair">⌖</div><h3>SELECT A TILE</h3></div>
       </section>
 
-      <section class="panel terrain-panel">
-        <span class="eyebrow">FIELD CONDITIONS</span>
-        <div class="terrain-row"><i class="terrain-icon cover"></i><span><strong>SHARD COVER</strong><small>−20% chance to be hit</small></span></div>
-        <div class="terrain-row"><i class="terrain-icon high"></i><span><strong>SUNSPIKE</strong><small>+15% hit · +1 range</small></span></div>
-        <div class="terrain-row"><i class="terrain-icon hazard"></i><span><strong>VOID FIRE</strong><small>2 damage on entry</small></span></div>
-        <div class="terrain-row"><i class="terrain-icon well"></i><span><strong>LUMEN WELL</strong><small>Restore 2 HP on entry</small></span></div>
-      </section>
-
-      <section class="panel controls-panel">
-        <span class="eyebrow">COMMAND KEYS</span>
-        <p><kbd>M</kbd> Move <kbd>A</kbd> Attack <kbd>Q</kbd>/<kbd>E</kbd> Abilities</p>
-        <p><kbd>SPACE</kbd> End activation <kbd>ESC</kbd> Cancel</p>
+      <section class="panel terrain-panel" aria-label="Terrain legend">
+        <div class="terrain-row"><i class="terrain-icon cover" title="Cover: −20 hit"></i><span><strong>COVER</strong><small>−20 HIT</small></span></div>
+        <div class="terrain-row"><i class="terrain-icon high" title="High ground: +15 hit, +1 range"></i><span><strong>HIGH</strong><small>+15 HIT · +1 RNG</small></span></div>
+        <div class="terrain-row"><i class="terrain-icon hazard" title="Void fire: 2 damage"></i><span><strong>FIRE</strong><small>2 DMG</small></span></div>
+        <div class="terrain-row"><i class="terrain-icon well" title="Lumen: heal 2"></i><span><strong>LUMEN</strong><small>+2 HP</small></span></div>
       </section>
     </aside>
   </main>
@@ -97,13 +84,13 @@
   <div id="modal" class="modal visible" role="dialog" aria-modal="true" aria-labelledby="modal-title">
     <div class="modal-card">
       <div class="modal-sigil">E//W</div>
-      <span class="eyebrow" id="modal-kicker">AN ORIGINAL TURN-BASED TACTICS GAME</span>
-      <h2 id="modal-title">THE LAST LIGHT<br>IS YOURS TO CARRY.</h2>
-      <p id="modal-copy">The Gloam Regent holds the only road to dawn. Command Kael, Sable and Oren across a battlefield where every tile changes the odds.</p>
-      <div id="modal-features" class="modal-features"><span>2 AP / ACTIVATION</span><span>3 HEROIC SPECIALISTS</span><span>10 ROUNDS TO VICTORY</span></div>
+      <span class="eyebrow" id="modal-kicker">TURN-BASED TACTICS</span>
+      <h2 id="modal-title">BREAK<br>THE REGENT.</h2>
+      <p id="modal-copy">3 heroes. 10 rounds. One road to dawn.</p>
+      <div id="modal-features" class="modal-features"><span>MOVE</span><span>COMBO</span><span>CONQUER</span></div>
       <div id="modal-stats" class="modal-stats hidden"></div>
-      <button id="modal-primary" class="primary-button">DEPLOY THE EMBERWARD <span>→</span></button>
-      <p id="modal-footnote" class="modal-footnote">Mouse + keyboard · fully offline · procedural sound & art</p>
+      <button id="modal-primary" class="primary-button">DEPLOY <span>→</span></button>
+      <p id="modal-footnote" class="modal-footnote">M / A · Q / E · SPACE</p>
     </div>
   </div>
 

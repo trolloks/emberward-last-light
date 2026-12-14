@@ -64,7 +64,7 @@ function renderActions(state, active) {
       index.dataset.mode = ability.id;
       index.querySelector('kbd').textContent = ability.key;
       index.querySelector('strong').textContent = ability.name;
-      index.querySelector('small').textContent = `${ability.cost} AP · ${ability.description}`;
+      index.querySelector('small').textContent = `${ability.cost} AP`;
       index.title = ability.description;
       index.disabled = !heroTurn || active.ap < ability.cost || (ability.id !== 'mark' && ability.id !== 'warp' && ability.id !== 'aegis' && active.attacked);
       index.classList.toggle('selected', state.mode === ability.id);
@@ -72,7 +72,7 @@ function renderActions(state, active) {
   }
   const attack = document.querySelector('[data-mode="attack"]');
   attack.disabled = !heroTurn || active.ap < 1 || active.attacked;
-  $('attack-detail').textContent = active?.attacked ? 'Already attacked' : `1 AP · ${active?.damage ?? 0} base damage`;
+  $('attack-detail').textContent = active?.attacked ? 'USED' : `1 AP · ${active?.damage ?? 0} DMG`;
   $('end-turn').disabled = !heroTurn;
 }
 
@@ -82,8 +82,8 @@ function renderPreview(state, active) {
   const box = $('target-preview');
   if (!preview || target.team === active.team) {
     box.className = 'target-preview empty';
-    const text = state.mode === 'move' ? 'Cyan tiles are reachable. Hover one to preview the path; click to spend 1 AP.' : state.mode === 'aegis' || state.mode === 'overwatch' ? 'This ability needs no target. Click the battlefield or press its key again to confirm.' : 'Hover a highlighted hostile to inspect hit chance, damage, cover and combos.';
-    box.innerHTML = `<div class="crosshair">⌖</div><h3>${state.mode === 'move' ? 'CHOOSE A DESTINATION' : 'NO TARGET ACQUIRED'}</h3><p>${text}</p>`;
+    const text = state.mode === 'move' ? 'CYAN = REACHABLE' : state.mode === 'aegis' || state.mode === 'overwatch' ? 'CLICK BOARD TO CONFIRM' : 'HOVER A HOSTILE';
+    box.innerHTML = `<div class="crosshair">⌖</div><h3>${state.mode === 'move' ? 'CHOOSE A TILE' : 'NO TARGET'}</h3><p>${text}</p>`;
     return;
   }
   box.className = 'target-preview locked';
@@ -103,31 +103,31 @@ function renderModal(state) {
   modal.dataset.manual = 'false';
   modal.classList.add('visible');
   const ended = state.phase !== 'briefing';
-  $('modal-kicker').textContent = ended ? state.phase === 'victory' ? 'OPERATION COMPLETE · THE CAUSEWAY IS FREE' : 'OPERATION FAILED · THE LIGHT IS LOST' : 'AN ORIGINAL TURN-BASED TACTICS GAME';
-  $('modal-title').innerHTML = state.phase === 'victory' ? 'DAWN BREAKS.<br>THE EMBER ENDURES.' : state.phase === 'defeat' ? 'THE VOID PREVAILS.<br>REKINDLE THE SQUAD.' : 'THE LAST LIGHT<br>IS YOURS TO CARRY.';
-  $('modal-copy').textContent = ended ? state.log[0]?.text ?? '' : 'The Gloam Regent holds the only road to dawn. Command Kael, Sable and Oren across a battlefield where every tile changes the odds.';
+  $('modal-kicker').textContent = ended ? state.phase === 'victory' ? 'VICTORY' : 'DEFEAT' : 'TURN-BASED TACTICS';
+  $('modal-title').innerHTML = state.phase === 'victory' ? 'DAWN BREAKS.' : state.phase === 'defeat' ? 'LIGHT LOST.' : 'BREAK<br>THE REGENT.';
+  $('modal-copy').textContent = ended ? state.phase === 'victory' ? 'The Causeway is free.' : 'Rekindle. Retry.' : '3 heroes. 10 rounds. One road to dawn.';
   $('modal-features').classList.toggle('hidden', ended);
   $('modal-stats').classList.toggle('hidden', !ended);
   if (ended) {
     const accuracy = state.shots ? Math.round(100 * state.hits / state.shots) : 0;
     $('modal-stats').innerHTML = [[state.round, 'ROUNDS'], [state.kills, 'HOSTILES SHATTERED'], [state.damage, 'DAMAGE DEALT'], [`${accuracy}%`, 'SHOT ACCURACY']].map(([value, label]) => `<div><strong>${value}</strong><span>${label}</span></div>`).join('');
   }
-  $('modal-primary').innerHTML = ended ? 'PLAY THE OPERATION AGAIN <span>↻</span>' : 'DEPLOY THE EMBERWARD <span>→</span>';
-  $('modal-footnote').textContent = ended ? 'Victory: slay the Regent · Defeat: squad fallen or round 10 expired' : 'Mouse + keyboard · fully offline · procedural sound & art';
+  $('modal-primary').innerHTML = ended ? 'PLAY AGAIN <span>↻</span>' : 'DEPLOY <span>→</span>';
+  $('modal-footnote').textContent = ended ? `${state.round} ROUNDS · ${state.kills} KILLS` : 'M / A · Q / E · SPACE';
 }
 
 export function showFieldManual() {
   const modal = $('modal');
   modal.dataset.manual = 'true';
   modal.classList.add('visible');
-  $('modal-kicker').textContent = 'EMBERWARD FIELD MANUAL';
-  $('modal-title').innerHTML = 'POSITION. COMBINE.<br>BREAK THE GLOAM.';
-  $('modal-copy').textContent = 'Each hero has 2 AP. Move for 1 AP, attack once, or combine abilities. Paint a target with Sable, then hit it with Oren’s cascade. Kael can shove foes into void fire. Cover and high ground change every forecast.';
-  $('modal-features').innerHTML = '<span>M / A: MOVE & ATTACK</span><span>Q / E: SPECIALIST ABILITIES</span><span>SPACE: END ACTIVATION</span>';
+  $('modal-kicker').textContent = 'CONTROLS';
+  $('modal-title').innerHTML = '2 AP.<br>MAKE THEM COUNT.';
+  $('modal-copy').textContent = 'M move · A attack · Q/E abilities · Space end';
+  $('modal-features').innerHTML = '<span>MARK → CASCADE</span><span>RAM → FIRE</span><span>HIGH GROUND = ACCURACY</span>';
   $('modal-features').classList.remove('hidden');
   $('modal-stats').classList.add('hidden');
-  $('modal-primary').textContent = 'RETURN TO THE BATTLE';
-  $('modal-footnote').textContent = 'Click a unit to inspect it. Only the active hero can act. Enemy activations resolve automatically.';
+  $('modal-primary').textContent = 'BACK';
+  $('modal-footnote').textContent = 'CC0 MODELS · MINT';
 }
 
 export function updateTileReadout(state, point) {
@@ -137,7 +137,7 @@ export function updateTileReadout(state, point) {
   }
   const tile = TERRAIN[point.terrain ?? tileAt(point.x, point.y)];
   const unit = unitAt(state, point.x, point.y);
-  $('tile-readout').textContent = `${String.fromCharCode(65 + point.x)}${point.y + 1} // ${tile.name.toUpperCase()} · ${tile.short}${unit ? ` // ${unit.name} ${unit.hp}/${unit.maxHp} HP` : ''}`;
+  $('tile-readout').textContent = `${String.fromCharCode(65 + point.x)}${point.y + 1} · ${tile.name.toUpperCase()} · ${tile.short.toUpperCase()}${unit ? ` · ${unit.name} ${unit.hp}/${unit.maxHp} HP` : ''}`;
 }
 
 export function setAudioLabel(enabled) {
